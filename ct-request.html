@@ -179,6 +179,7 @@ const OC={o_pn:[14,51.4],o_d1:[52.7,68.6],o_one:[70,116.2],o_d2:[117.5,133.6],o_
 const ln=(x1,y1,x2,y2,w=.3)=>`<path d="M${x1} ${y1}L${x2} ${y2}" stroke="#000" stroke-width="${w}"/>`;
 const labs=(a,fs)=>a.map(([x0,x1,y,t,k])=>`<text x="${x0}" y="${y}" font-size="${fs}" ${k.includes('b')?'font-weight="600"':''} ${x1?`textLength="${(x1-x0).toFixed(1)}" lengthAdjust="spacingAndGlyphs"`:''}>${t.replace(/&/g,'&amp;')}</text>${k.includes('u')?ln(x0,y+.8,x1,y+.8,.2):''}`).join('');
 const dots=a=>`<path d="${a.map(([x,b,y])=>`M${x} ${y}H${b}`).join('')}" stroke="#000" stroke-width=".28" stroke-linecap="round" stroke-dasharray="0 .85" fill="none"/>`;
+const COPY=`<text x="105" y="290.5" font-size="4.2" font-weight="600" text-anchor="middle">(สำเนาใบบันทึกการรักษา)</text>`;
 const FORM={
  ct:()=>`<image href="${BG}" width="210" height="297" preserveAspectRatio="none"/>`,
  adm:()=>`<text x="195" y="11" font-size="3.4" text-anchor="end">FWD13 R 07 (1 กุมภาพันธ์ 2556 )</text><text x="104" y="23.5" font-size="4.3" font-weight="600" text-anchor="middle">แบบบันทึกประวัติและตรวจร่างกายโดยแพทย์ Admission note ( Hx &amp; PE ) โรงพยาบาลบางกรวย</text>`
@@ -392,7 +393,7 @@ function warns(pg,s,r){
   return {w,picked}}
 function draw(){
   sync();const s=read();planUI(s);const edit=$('move').checked,r=layer(cur,s,edit),bg=$('showbg').checked?FORM[cur]():'';
-  $('paper').innerHTML=r.sheets.map(h=>svg(h,bg)).join('');$('paper').classList.toggle('move',edit);$('mreset').hidden=!edit;
+  $('paper').innerHTML=[...r.sheets,...(cur=='ord'&&!edit?r.sheets.map(h=>h+COPY):[])].map(h=>svg(h,bg)).join('');$('paper').classList.toggle('move',edit);$('mreset').hidden=!edit;
   for(const [k] of PGS)$('p_'+k).hidden=k!=cur;
   document.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p==cur));
   $('rowRO').hidden=!s.r_oth;$('fem').hidden=$('fem2').hidden=s.sexM;$('bmiO').textContent=bmi(s)||'–';
@@ -516,25 +517,26 @@ $('bEgfr').onclick=()=>{const s=read(),c=num(s.cr),a=num(s.age);
 
 /* ---------- พิมพ์ ---------- */
 let sel3=null;
-const one=(pg,s)=>{
+/* หน้า 4 = สำเนาหน้า 3 */
+const one=(pg,s)=>{const copy=pg=='copy';if(copy)pg='ord';
   let sheets,bg='';
   if(test){const P=DEFP[pg];let h='';const L=(k,a,b,y)=>{const [dx,dy]=adj['t_'+k]||[0,0];h+=`<path d="M${a+dx} ${y+.4+dy}H${b+dx}" stroke="#000" stroke-width=".25"/>`};
     for(const k in P.T)L(k,...P.T[k]);for(const k in P.M)for(const l of P.M[k])L(k,...l);
     for(const k in P.B){const [x,y,z]=P.B[k],[dx,dy]=adj['b_'+k]||[0,0];h+=`<rect x="${x-z/2+dx}" y="${y-z/2+dy}" width="${z}" height="${z}" fill="none" stroke="#000" stroke-width=".25"/>`}
     if(pg=='ord')for(const k in OC)for(let i=0;i<ROWS;i++)L(k,...OC[k],oy(i));
     sheets=[h+`<text x="60" y="8" font-size="4">แผ่นทดสอบ: ทาบกับฟอร์มจริง</text>`]}
-  else{sheets=layer(pg,s,false).sheets;if(cal.full[pg])bg=FORM[pg]()}
+  else{sheets=layer(pg,s,false).sheets;if(copy)sheets=sheets.map(x=>x+COPY);if(cal.full[pg])bg=FORM[pg]()}
   /* กระดาษเปล่า: ไม่ต้องชดเชยตำแหน่ง เพราะฟอร์มกับข้อความพิมพ์พร้อมกัน */
   const tf=bg?'':`transform="translate(${cal.x} ${cal.y}) scale(${cal.sx/100} ${cal.sy/100})"`;
   return sheets.map(h=>`<div class="sh">${svg(`<g ${tf}>${bg}${h}</g>`)}</div>`).join('')};
-const fill=()=>{const s=read();$('print').innerHTML=(sel3||[cur]).map(p=>one(p,s)).join('')};
+const fill=()=>{const s=read();$('print').innerHTML=(sel3||(cur=='ord'&&!test?['ord','copy']:[cur])).map(p=>one(p,s)).join('')};
 addEventListener('beforeprint',fill);addEventListener('afterprint',()=>{test=false;sel3=null;$('print').innerHTML=''});
-const picks=()=>PGS.map(p=>p[0]).filter(k=>$('pp_'+k).checked);
-const pinfo=()=>{const s=read(),a=[];for(const k of picks())for(const [b,t] of warns(k,s,layer(k,s,false)).w)a.push(PGS.find(p=>p[0]==k)[1]+': '+t);
+const picks=()=>[...PGS.map(p=>p[0]),'copy'].filter(k=>$('pp_'+k).checked);
+const pinfo=()=>{const s=read(),a=[];for(const k of picks())if(k!='copy')for(const [b,t] of warns(k,s,layer(k,s,false)).w)a.push(PGS.find(p=>p[0]==k)[1]+': '+t);
   $('pwarn').innerHTML=a.map(t=>`<li>${esc(t)}</li>`).join('');$('pGo').disabled=!picks().length};
-$('prs').innerHTML=PGS.map(([k,l],i)=>`<div class="prow"><label class="chip"><input type="checkbox" id="pp_${k}">${i+1}. ${l}</label><select id="pm_${k}" aria-label="กระดาษของ ${l}"><option value="1">กระดาษเปล่า (พิมพ์ฟอร์มด้วย)</option><option value="0">ฟอร์มสำเร็จ (เฉพาะข้อมูล)</option></select></div>`).join('');
-$('bPrint').onclick=()=>{for(const [k] of PGS){$('pp_'+k).checked=k==cur;$('pm_'+k).value=cal.full[k]?'1':'0'}pinfo();$('dPrint').showModal()};
-$('prs').onchange=()=>{for(const [k] of PGS)cal.full[k]=$('pm_'+k).value=='1';store.set('ct.cal',cal);pinfo()};
+$('prs').innerHTML=PGS.map(([k,l],i)=>`<div class="prow"><label class="chip"><input type="checkbox" id="pp_${k}">${i+1}. ${l}</label><select id="pm_${k}" aria-label="กระดาษของ ${l}"><option value="1">กระดาษเปล่า (พิมพ์ฟอร์มด้วย)</option><option value="0">ฟอร์มสำเร็จ (เฉพาะข้อมูล)</option></select></div>`).join('')+`<div class="prow"><label class="chip"><input type="checkbox" id="pp_copy">4. สำเนา Order sheet</label><span class="note" style="margin:0">กระดาษเดียวกับหน้า 3</span></div>`;
+$('bPrint').onclick=()=>{$('pp_copy').checked=cur=='ord';for(const [k] of PGS){$('pp_'+k).checked=k==cur;$('pm_'+k).value=cal.full[k]?'1':'0'}pinfo();$('dPrint').showModal()};
+$('prs').onchange=e=>{if(e.target.id=='pp_ord')$('pp_copy').checked=e.target.checked;for(const [k] of PGS)cal.full[k]=$('pm_'+k).value=='1';store.set('ct.cal',cal);pinfo()};
 $('pGo').onclick=()=>{if(self!==top){$('dPrint').close();return toast('พิมพ์ในแอป Claude ไม่ได้ เปิดไฟล์นี้ใน Chrome หรือ Edge')}sel3=picks();test=false;$('dPrint').close();fill();window.print()};
 $('bTest').onclick=()=>{$('dCal').close();sel3=null;test=true;fill();window.print()};
 const CF={cx:'x',cy:'y',csx:'sx',csy:'sy',cfs:'fs'};
